@@ -14,7 +14,10 @@
 Ghi đường dẫn các tệp quy ước dự án, đặc tả và kế hoạch trong repository (giảng viên chấm trực tiếp trên các tệp này). Ghi rõ tệp và mục chứa quyết định của bạn về trường hợp đồ giặt bị thất lạc một phần (mục 4.3):
 
 ```text
-(Ghi tại đây)
+- Quy ước dự án: docs/conventions.md
+- Đặc tả nghiệp vụ & trường hợp biên & phạm vi không làm: docs/spec.md
+- Kế hoạch triển khai theo từng bước: docs/plan.md
+- Quy tắc tự quyết (đồ giặt bị thất lạc một phần): docs/spec.md — Mục "4.3. Self-Decided Business Rule: Partial Laundry Loss on Pickup"
 ```
 
 ---
@@ -65,9 +68,9 @@ Ghi các ca: lấy đúng hạn có điểm thưởng, lấy trễ 1–2 ngày, 
 
 | STT | Đoạn mã lỗi | Hậu quả khi chạy thật (ví dụ bằng dữ liệu mẫu) | Cách sửa đúng |
 |---|---|---|---|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
+| 1 | `OrderService.markReady` (dòng 260–263 của `sample-agent.diff`): `long daysUntilWash = ChronoUnit.DAYS.between(order.getWashDate(), today); if (daysUntilWash > 0) { throw new ApiException(HttpStatus.CONFLICT, ...); }` | Tính ngược dấu `today - washDate`. Với đơn đã qua ngày giặt như đơn #3 (`washDate = 2026-12-21`, `today = 2026-12-22`), `daysUntilWash = 1 > 0` nên bị chặn `409` sai; ngược lại đơn chưa tới ngày giặt như đơn #2 (`washDate = 2026-12-24`) có `daysUntilWash = -2 <= 0` lại được đánh dấu `READY` sai quy tắc. | Kiểm tra `if (order.getWashDate().isAfter(today))` thì ném `ApiException(HttpStatus.CONFLICT, "Order cannot be marked ready before its wash date")`. |
+| 2 | `OrderService.rescheduleOrder` (dòng 270–290 của `sample-agent.diff`): Không kiểm tra trạng thái đơn `order.getStatus() != OrderStatus.RECEIVED`. | Cho phép dời lịch các đơn không ở trạng thái `RECEIVED` nếu thoả điều kiện ngày. Ví dụ đơn #10 trong `init.sql` đang ở trạng thái `CANCELLED` (`washDate = 2026-12-25`), khi gọi dời sang `2026-12-26` hệ thống không trả `409` mà cho dời lịch thành công và tính phí. | Kiểm tra `if (order.getStatus() != OrderStatus.RECEIVED)` ngay sau `findOrder(orderId)` và ném `ApiException(HttpStatus.CONFLICT, "Only RECEIVED orders can be rescheduled")`. |
+| 3 | `OrderService.rescheduleOrder` (dòng 292–295 của `sample-agent.diff`): `int fee = LOW_DAILY_HOLDING_FEE * movedDays; if (movedDays > LOW_FEE_DAYS) { fee += HIGH_DAILY_HOLDING_FEE * (movedDays - LOW_FEE_DAYS); }` | Tính trùng `6.000` cho tất cả `movedDays` ngày rồi cộng thêm `9.000 * (movedDays - 1)`. Với đơn #5 (`washDate = 2026-12-25`) dời 3 ngày sang `2026-12-28`, công thức đúng là `6.000 + 2 × 9.000 = 24.000`, nhưng mã lỗi tính thành `6.000 × 3 + 9.000 × 2 = 36.000` (thừa 12.000 VND). | Tính `int fee = LOW_DAILY_HOLDING_FEE + Math.max(0, movedDays - LOW_FEE_DAYS) * HIGH_DAILY_HOLDING_FEE;`. |
 
 ---
 

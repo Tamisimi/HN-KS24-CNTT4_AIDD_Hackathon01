@@ -1,8 +1,8 @@
 # PHIẾU NỘP BÀI – HACKATHON 01
 
 - **Mã đề:** 12
-- **Họ và tên:**
-- **Lớp:**
+- **Họ và tên:** Phạm Quốc lộc
+- **Lớp:** HN-KS24-CNTT4
 - **Link repository GitHub:** https://github.com/Tamisimi/HN-KS24-CNTT4_AIDD_Hackathon01
 - **Hệ điều hành:** Windows
 - **Phiên bản Java, Node.js:** JDK 21 (target bytecode Java 17), Node.js v26.13.0

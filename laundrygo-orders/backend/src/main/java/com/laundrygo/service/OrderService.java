@@ -5,37 +5,49 @@ import com.laundrygo.exception.ApiException;
 import com.laundrygo.model.Customer;
 import com.laundrygo.model.LaundryOrder;
 import com.laundrygo.model.OrderStatus;
+import com.laundrygo.model.RescheduleLog;
 import com.laundrygo.model.ServiceCode;
 import com.laundrygo.model.ServiceType;
 import com.laundrygo.repository.CustomerRepository;
 import com.laundrygo.repository.LaundryOrderRepository;
+import com.laundrygo.repository.RescheduleLogRepository;
 import com.laundrygo.repository.ServiceTypeRepository;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class OrderService {
   public static final int MIN_WEIGHT_KG = 1;
   public static final int MAX_WEIGHT_KG = 20;
   public static final int PICKUP_GRACE_DAYS = 2;
+  public static final int MAX_RESCHEDULE_COUNT = 2;
+  public static final int MAX_RESCHEDULE_DAYS = 5;
+  public static final int FIRST_DAY_HOLDING_FEE = 6000;
+  public static final int EXTRA_DAY_HOLDING_FEE = 9000;
 
   private final LaundryOrderRepository orderRepository;
   private final CustomerRepository customerRepository;
   private final ServiceTypeRepository serviceTypeRepository;
+  private final RescheduleLogRepository rescheduleLogRepository;
   private final String configuredToday;
 
   public OrderService(
       LaundryOrderRepository orderRepository,
       CustomerRepository customerRepository,
       ServiceTypeRepository serviceTypeRepository,
+      RescheduleLogRepository rescheduleLogRepository,
       @Value("${laundrygo.today:2026-12-22}") String configuredToday) {
     this.orderRepository = orderRepository;
     this.customerRepository = customerRepository;
     this.serviceTypeRepository = serviceTypeRepository;
+    this.rescheduleLogRepository = rescheduleLogRepository;
     this.configuredToday = configuredToday;
   }
 
@@ -90,6 +102,65 @@ public class OrderService {
   private LaundryOrder findOrderOrThrow(Long orderId) {
     return orderRepository.findById(orderId)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Order not found"));
+  }
+
+  /** Holding fee for a positive number of days: 6,000 for day 1 + 9,000 per extra day. */
+  public int calculateHoldingFee(int days) {
+    if (days <= 0) {
+      return 0;
+    }
+    return FIRST_DAY_HOLDING_FEE + (days - 1) * EXTRA_DAY_HOLDING_FEE;
+  }
+
+  public Map<String, Object> getRescheduleHistory(Long orderId) {
+    LaundryOrder order = findOrderOrThrow(orderId);
+    List<RescheduleLog> history = rescheduleLogRepository.findByOrderIdOrderByIdAsc(orderId);
+    return Map.of("order", order, "history", history);
+  }
+
+  @Transactional
+  public Map<String, Object> rescheduleOrder(Long orderId, String rawNewWashDate) {
+    LaundryOrder order = findOrderOrThrow(orderId);
+    if (order.getStatus() != OrderStatus.RECEIVED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only RECEIVED orders can be rescheduled");
+    }
+    LocalDate newWashDate = parseStrictDate(rawNewWashDate, "newWashDate");
+    LocalDate oldWashDate = order.getWashDate();
+    if (!newWashDate.isAfter(oldWashDate)) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "newWashDate must be after the current washDate");
+    }
+    int movedDays = (int) ChronoUnit.DAYS.between(oldWashDate, newWashDate);
+    if (movedDays > MAX_RESCHEDULE_DAYS) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "One reschedule moves the wash date by at most 5 days");
+    }
+    LocalDate today = getToday();
+    if (!oldWashDate.isAfter(today)) {
+      throw new ApiException(HttpStatus.CONFLICT, "The wash date is today or has passed; it cannot be moved");
+    }
+    if (order.getRescheduleCount() >= MAX_RESCHEDULE_COUNT) {
+      throw new ApiException(HttpStatus.CONFLICT, "Maximum reschedule limit (2) reached");
+    }
+    if (exceedsCapacity(order.getServiceType(), newWashDate, order.getWeightKg(), order.getId())) {
+      throw new ApiException(HttpStatus.CONFLICT, "Daily machine capacity of this service is full on the new day");
+    }
+
+    int fee = calculateHoldingFee(movedDays);
+    order.setWashDate(newWashDate);
+    order.setRescheduleCount(order.getRescheduleCount() + 1);
+    order.setRescheduleFee(order.getRescheduleFee() + fee);
+    LaundryOrder saved = orderRepository.save(order);
+
+    RescheduleLog log = new RescheduleLog();
+    log.setOrderId(orderId);
+    log.setOldWashDate(oldWashDate);
+    log.setNewWashDate(newWashDate);
+    log.setMovedDays(movedDays);
+    log.setFee(fee);
+    log.setRescheduledAt(today);
+    rescheduleLogRepository.save(log);
+
+    List<RescheduleLog> history = rescheduleLogRepository.findByOrderIdOrderByIdAsc(orderId);
+    return Map.of("order", saved, "fee", fee, "history", history);
   }
 
   public LaundryOrder markReady(Long orderId) {

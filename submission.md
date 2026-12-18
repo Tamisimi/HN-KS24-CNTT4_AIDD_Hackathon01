@@ -55,25 +55,29 @@ POST /api/orders/999/ready -> 404 {"error":"Order not found"}
 Ghi các ca: dời 1–2 ngày, dời từ 3 ngày, ngày mới vượt sức chứa, dời lần 3, ngày mới sai, đơn có ngày giặt là hôm nay, đơn đã huỷ, xem lịch sử.
 
 ```shell
-GET /api/orders?status=DONE
-GET /api/orders?washDate=2026-13-01
-GET /api/orders?serviceType=IRON_ONLY
-GET /api/orders?status=RECEIVED&serviceType=DRY_CLEAN
-POST /api/orders/3/ready
-POST /api/orders/2/ready
-POST /api/orders/3/ready
-POST /api/orders/999/ready
+POST /api/orders/2/reschedule {"newWashDate":"2026-12-25"}
+POST /api/orders/5/reschedule {"newWashDate":"2026-12-28"}
+POST /api/orders/16/reschedule {"newWashDate":"2026-12-27"}
+POST /api/orders/6/reschedule {"newWashDate":"2026-12-28"}
+POST /api/orders/4/reschedule {"newWashDate":"2026-13-01"}
+POST /api/orders/4/reschedule {"newWashDate":"2026-12-23"}
+POST /api/orders/4/reschedule {"newWashDate":"2026-12-29"}
+POST /api/orders/1/reschedule {"newWashDate":"2026-12-23"}
+POST /api/orders/10/reschedule {"newWashDate":"2026-12-26"}
+GET /api/orders/5/reschedules
 ```
 
 ```text
-GET /api/orders?status=DONE -> 400 {"error":"Invalid status filter"}
-GET /api/orders?washDate=2026-13-01 -> 400 {"error":"washDate is not a valid calendar date"}
-GET /api/orders?serviceType=IRON_ONLY -> 400 {"error":"Invalid serviceType filter"}
-GET /api/orders?status=RECEIVED&serviceType=DRY_CLEAN -> 200 (trả về 3 đơn: #2, #6, #11)
-POST /api/orders/3/ready -> 200 {"order":{"id":3,...,"washDate":"2026-12-21","status":"READY","pickupDeadline":"2026-12-24",...}}
-POST /api/orders/2/ready -> 409 {"error":"Order cannot be marked ready before its wash date"}
-POST /api/orders/3/ready -> 409 {"error":"Only RECEIVED orders can be marked ready"}
-POST /api/orders/999/ready -> 404 {"error":"Order not found"}
+POST /api/orders/2/reschedule -> 200 (fee: 6000, washDate: "2026-12-25", rescheduleCount: 1, rescheduleFee: 6000)
+POST /api/orders/5/reschedule -> 200 (fee: 24000, washDate: "2026-12-28", rescheduleCount: 1, rescheduleFee: 24000)
+POST /api/orders/16/reschedule -> 409 {"error":"Daily machine capacity of this service is full on the new day"}
+POST /api/orders/6/reschedule -> 409 {"error":"Maximum reschedule limit (2) reached"}
+POST /api/orders/4/reschedule (2026-13-01) -> 400 {"error":"newWashDate is not a valid calendar date"}
+POST /api/orders/4/reschedule (2026-12-23) -> 400 {"error":"newWashDate must be after the current washDate"}
+POST /api/orders/4/reschedule (2026-12-29) -> 400 {"error":"One reschedule moves the wash date by at most 5 days"}
+POST /api/orders/1/reschedule -> 409 {"error":"The wash date is today or has passed; it cannot be moved"}
+POST /api/orders/10/reschedule -> 409 {"error":"Only RECEIVED orders can be rescheduled"}
+GET /api/orders/5/reschedules -> 200 (history có 1 dòng: oldWashDate="2026-12-25", newWashDate="2026-12-28", movedDays=3, fee=24000, rescheduledAt="2026-12-22")
 ```
 
 ---

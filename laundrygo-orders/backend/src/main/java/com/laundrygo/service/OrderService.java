@@ -1,10 +1,13 @@
 package com.laundrygo.service;
 
 import com.laundrygo.dto.CreateOrderRequest;
+import com.laundrygo.dto.CustomerReportRow;
+import com.laundrygo.dto.PickupOrderRequest;
 import com.laundrygo.exception.ApiException;
 import com.laundrygo.model.Customer;
 import com.laundrygo.model.LaundryOrder;
 import com.laundrygo.model.OrderStatus;
+import com.laundrygo.model.PaymentMethod;
 import com.laundrygo.model.RescheduleLog;
 import com.laundrygo.model.ServiceCode;
 import com.laundrygo.model.ServiceType;
@@ -17,6 +20,7 @@ import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -31,6 +35,7 @@ public class OrderService {
   public static final int MAX_RESCHEDULE_DAYS = 5;
   public static final int FIRST_DAY_HOLDING_FEE = 6000;
   public static final int EXTRA_DAY_HOLDING_FEE = 9000;
+  public static final int VND_PER_POINT = 10000;
 
   private final LaundryOrderRepository orderRepository;
   private final CustomerRepository customerRepository;
@@ -175,6 +180,108 @@ public class OrderService {
     order.setStatus(OrderStatus.READY);
     order.setPickupDeadline(today.plusDays(PICKUP_GRACE_DAYS));
     return orderRepository.save(order);
+  }
+
+  @Transactional
+  public LaundryOrder pickupOrder(Long orderId, PickupOrderRequest request) {
+    LaundryOrder order = findOrderOrThrow(orderId);
+    if (order.getStatus() != OrderStatus.READY) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only READY orders can be picked up");
+    }
+    String rawPayment = request != null ? request.getPaymentMethod() : null;
+    PaymentMethod paymentMethod;
+    try {
+      if (rawPayment == null || rawPayment.isEmpty()) {
+        throw new IllegalArgumentException();
+      }
+      paymentMethod = PaymentMethod.valueOf(rawPayment);
+    } catch (IllegalArgumentException ex) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "paymentMethod must be CASH or CARD");
+    }
+
+    LocalDate today = getToday();
+    boolean isPartialLoss = request != null && Boolean.TRUE.equals(request.getPartialLoss());
+    int storageFee;
+    int pointsEarned;
+
+    if (isPartialLoss) {
+      Integer lostWeightKg = request.getLostWeightKg();
+      if (lostWeightKg == null || lostWeightKg < 1 || lostWeightKg >= order.getWeightKg()) {
+        throw new ApiException(
+            HttpStatus.BAD_REQUEST,
+            "lostWeightKg must be a whole number from 1 to less than order weightKg");
+      }
+      int pricePerKg = order.getServiceType().getPricePerKg();
+      order.setPartialLoss(true);
+      order.setLostWeightKg(lostWeightKg);
+      order.setWashFee((order.getWeightKg() - lostWeightKg) * pricePerKg);
+      order.setCompensationFee(lostWeightKg * pricePerKg);
+      storageFee = 0;
+      pointsEarned = 0;
+    } else {
+      long rawLateDays = ChronoUnit.DAYS.between(order.getPickupDeadline(), today);
+      int lateDays = (int) Math.max(0L, rawLateDays);
+      int rawStorageFee = calculateHoldingFee(lateDays);
+      storageFee = Math.min(rawStorageFee, order.getWashFee());
+      pointsEarned = (lateDays == 0) ? (order.getWashFee() / VND_PER_POINT) : 0;
+      if (pointsEarned > 0) {
+        Customer customer = order.getCustomer();
+        customer.setPoints(customer.getPoints() + pointsEarned);
+        customerRepository.save(customer);
+      }
+    }
+
+    order.setStorageFee(storageFee);
+    order.setPointsEarned(pointsEarned);
+    order.setPaymentMethod(paymentMethod);
+    order.setStatus(OrderStatus.PICKED_UP);
+    order.setPickedUpDate(today);
+    return orderRepository.save(order);
+  }
+
+  public List<CustomerReportRow> getCustomerReport(String fromRaw, String toRaw) {
+    LocalDate fromDate = parseStrictDate(fromRaw, "from");
+    LocalDate toDate = parseStrictDate(toRaw, "to");
+    if (fromDate.isAfter(toDate)) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "from date cannot be after to date");
+    }
+
+    Map<Long, CustomerReportAccumulator> grouped = new TreeMap<>();
+    for (LaundryOrder order : orderRepository.findAllByOrderByIdAsc()) {
+      if (order.getStatus() != OrderStatus.PICKED_UP || order.getPickedUpDate() == null) {
+        continue;
+      }
+      LocalDate pickedUp = order.getPickedUpDate();
+      if (pickedUp.isBefore(fromDate) || pickedUp.isAfter(toDate)) {
+        continue;
+      }
+      Customer customer = order.getCustomer();
+      CustomerReportAccumulator acc = grouped.computeIfAbsent(
+          customer.getId(),
+          id -> new CustomerReportAccumulator(id, customer.getName()));
+      acc.pickedUpCount += 1;
+      if (order.getPickupDeadline() != null && pickedUp.isAfter(order.getPickupDeadline())) {
+        acc.lateCount += 1;
+      }
+      acc.totalAmount += order.getWashFee() + order.getRescheduleFee() + order.getStorageFee();
+    }
+
+    return grouped.values().stream()
+        .map(acc -> new CustomerReportRow(acc.customerId, acc.customerName, acc.pickedUpCount, acc.lateCount, acc.totalAmount))
+        .toList();
+  }
+
+  private static class CustomerReportAccumulator {
+    final Long customerId;
+    final String customerName;
+    int pickedUpCount = 0;
+    int lateCount = 0;
+    int totalAmount = 0;
+
+    CustomerReportAccumulator(Long customerId, String customerName) {
+      this.customerId = customerId;
+      this.customerName = customerName;
+    }
   }
 
   /** Kilograms already booked for one service type on one wash day. CANCELLED orders do not use machines. */

@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import {
   createOrder,
+  fetchCustomerReport,
   fetchCustomers,
   fetchHealth,
   fetchOrders,
   fetchRescheduleHistory,
   fetchServiceTypes,
   markOrderReady,
+  pickupOrder,
   rescheduleOrder,
 } from "./api/ordersApi";
 
@@ -37,6 +39,10 @@ export default function App() {
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const [newWashDate, setNewWashDate] = useState("");
   const [historyModal, setHistoryModal] = useState(null);
+  const [pickupTarget, setPickupTarget] = useState(null);
+  const [pickupForm, setPickupForm] = useState({ paymentMethod: "CASH", partialLoss: false, lostWeightKg: "1" });
+  const [reportRange, setReportRange] = useState({ from: "2026-12-10", to: "2026-12-21" });
+  const [reportRows, setReportRows] = useState([]);
 
   async function refreshList(nextFilters = filters) {
     try {
@@ -114,6 +120,45 @@ export default function App() {
     }
   }
 
+  function openPickup(order) {
+    setPickupTarget(order);
+    setPickupForm({ paymentMethod: "CASH", partialLoss: false, lostWeightKg: "1" });
+  }
+
+  async function handlePickupSubmit(event) {
+    event.preventDefault();
+    if (!pickupTarget) return;
+    try {
+      const payload = {
+        paymentMethod: pickupForm.paymentMethod,
+        partialLoss: pickupForm.partialLoss,
+        ...(pickupForm.partialLoss ? { lostWeightKg: Number(pickupForm.lostWeightKg) } : {}),
+      };
+      const data = await pickupOrder(pickupTarget.id, payload);
+      const updated = data.order;
+      setBanner({
+        type: "ok",
+        text: `Đơn #${updated.id} đã lấy (${updated.paymentMethod}) · Lưu kho: ${money(updated.storageFee)} · Điểm: +${updated.pointsEarned}`,
+      });
+      setPickupTarget(null);
+      const customerData = await fetchCustomers();
+      setCustomers(customerData.customers);
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleLoadReport(event) {
+    event.preventDefault();
+    try {
+      const data = await fetchCustomerReport(reportRange.from, reportRange.to);
+      setReportRows(data.customers);
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
   return (
     <div>
       <h1>LaundryGo</h1>
@@ -126,7 +171,7 @@ export default function App() {
         <form className="form-grid" onSubmit={handleCreate}>
           <select value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })}>
             {customers.map((customer) => (
-              <option key={customer.id} value={customer.id}>{customer.name}</option>
+              <option key={customer.id} value={customer.id}>{customer.name} ({customer.points} điểm)</option>
             ))}
           </select>
           <select value={form.serviceType} onChange={(e) => setForm({ ...form, serviceType: e.target.value })}>
@@ -189,6 +234,11 @@ export default function App() {
                       <button type="button" className="secondary" onClick={() => openReschedule(order)}>Dời lịch</button>{" "}
                     </>
                   )}
+                  {order.status === "READY" && (
+                    <>
+                      <button type="button" onClick={() => openPickup(order)}>Lấy đồ</button>{" "}
+                    </>
+                  )}
                   <button type="button" className="secondary" onClick={() => handleViewHistory(order.id)}>
                     Lịch sử ({order.rescheduleCount || 0})
                   </button>
@@ -243,6 +293,82 @@ export default function App() {
           )}
         </div>
       )}
+
+      {pickupTarget && (
+        <div className="card">
+          <h3>Lấy đồ đơn #{pickupTarget.id} ({pickupTarget.customer?.name} · {pickupTarget.weightKg} kg)</h3>
+          <form className="filter-row" style={{ flexWrap: "wrap", alignItems: "center" }} onSubmit={handlePickupSubmit}>
+            <label>
+              Thanh toán{" "}
+              <select
+                value={pickupForm.paymentMethod}
+                onChange={(e) => setPickupForm({ ...pickupForm, paymentMethod: e.target.value })}
+              >
+                <option value="CASH">Tiền mặt (CASH)</option>
+                <option value="CARD">Thẻ (CARD)</option>
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={pickupForm.partialLoss}
+                onChange={(e) => setPickupForm({ ...pickupForm, partialLoss: e.target.checked })}
+              />{" "}
+              Thất lạc một phần
+            </label>
+            {pickupForm.partialLoss && (
+              <label>
+                Số kg thất lạc{" "}
+                <input
+                  type="number"
+                  min="1"
+                  max={Math.max(1, pickupTarget.weightKg - 1)}
+                  value={pickupForm.lostWeightKg}
+                  onChange={(e) => setPickupForm({ ...pickupForm, lostWeightKg: e.target.value })}
+                  required
+                />
+              </label>
+            )}
+            <button type="submit">Xác nhận lấy đồ</button>
+            <button type="button" className="secondary" onClick={() => setPickupTarget(null)}>Đóng</button>
+          </form>
+        </div>
+      )}
+
+      <div className="card">
+        <h3>Báo cáo theo khách (theo ngày lấy đồ)</h3>
+        <form className="filter-row" onSubmit={handleLoadReport}>
+          <label>
+            Từ ngày <input type="date" value={reportRange.from} onChange={(e) => setReportRange({ ...reportRange, from: e.target.value })} />
+          </label>
+          <label>
+            Đến ngày <input type="date" value={reportRange.to} onChange={(e) => setReportRange({ ...reportRange, to: e.target.value })} />
+          </label>
+          <button type="submit">Xem báo cáo</button>
+        </form>
+        <table>
+          <thead>
+            <tr>
+              <th>Mã khách</th><th>Tên khách</th><th>Số đơn đã lấy</th><th>Số đơn lấy trễ</th><th>Tổng tiền</th>
+            </tr>
+          </thead>
+          <tbody>
+            {reportRows.length === 0 ? (
+              <tr><td colSpan="5">Chưa có dữ liệu báo cáo (chọn khoảng ngày và bấm Xem báo cáo).</td></tr>
+            ) : (
+              reportRows.map((row) => (
+                <tr key={row.customerId}>
+                  <td>{row.customerId}</td>
+                  <td>{row.customerName}</td>
+                  <td>{row.pickedUpCount}</td>
+                  <td>{row.lateCount}</td>
+                  <td>{money(row.totalAmount)}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

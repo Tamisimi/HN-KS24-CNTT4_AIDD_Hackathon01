@@ -50,3 +50,14 @@ export async function rescheduleOrder(orderId, newWashDate) {
 export async function fetchRescheduleHistory(orderId) {
   return parseResponse(await fetch(`/api/orders/${orderId}/reschedules`));
 }
+
+export async function pickupOrder(orderId, payload) {
+  return parseResponse(await postJson(`/api/orders/${orderId}/pickup`, payload));
+}
+
+export async function fetchCustomerReport(from, to) {
+  const params = new URLSearchParams();
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  return parseResponse(await fetch(`/api/reports/customers?${params.toString()}`));
+}

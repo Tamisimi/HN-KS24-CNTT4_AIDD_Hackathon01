@@ -3,9 +3,9 @@
 - **Mã đề:** 12
 - **Họ và tên:**
 - **Lớp:**
-- **Link repository GitHub:**
-- **Hệ điều hành:** (Windows / macOS)
-- **Phiên bản Java, Node.js:**
+- **Link repository GitHub:** https://github.com/Tamisimi/HN-KS24-CNTT4_AIDD_Hackathon01
+- **Hệ điều hành:** Windows
+- **Phiên bản Java, Node.js:** JDK 21 (target bytecode Java 17), Node.js v26.13.0
 
 ---
 
@@ -87,25 +87,38 @@ GET /api/orders/5/reschedules -> 200 (history có 1 dòng: oldWashDate="2026-12-
 Ghi các ca: lấy đúng hạn có điểm thưởng, lấy trễ 1–2 ngày, lấy trễ từ 3 ngày, phí lưu kho chạm trần, lấy đơn chưa giặt xong, đồ thất lạc một phần (theo quyết định của bạn), báo cáo một khoảng ngày, báo cáo sai tham số.
 
 ```shell
-GET /api/orders?status=DONE
-GET /api/orders?washDate=2026-13-01
-GET /api/orders?serviceType=IRON_ONLY
-GET /api/orders?status=RECEIVED&serviceType=DRY_CLEAN
-POST /api/orders/3/ready
-POST /api/orders/2/ready
-POST /api/orders/3/ready
-POST /api/orders/999/ready
+GET /api/reports/customers?from=2026-12-10&to=2026-12-21
+GET /api/reports/customers?from=2026-12-10
+GET /api/reports/customers?from=2026-12-22&to=2026-12-10
+GET /api/reports/customers?from=2026-13-01&to=2026-12-21
+POST /api/orders/12/pickup {"paymentMethod":"CARD"}
+POST /api/orders/13/pickup {"paymentMethod":"CASH"}
+POST /api/orders/14/pickup {"paymentMethod":"CASH"}
+POST /api/orders/15/pickup {"paymentMethod":"CARD"}
+POST /api/orders/12/ready {}
+POST /api/orders/12/reschedule {"newWashDate":"2026-12-25"}
+POST /api/orders/1/pickup {"paymentMethod":"CASH"}
+POST /api/orders/3/ready {}
+POST /api/orders/3/pickup {"paymentMethod":"BANK"}
+POST /api/orders/3/pickup {"paymentMethod":"CASH","partialLoss":true,"lostWeightKg":2}
+POST /api/orders/999/pickup {"paymentMethod":"CASH"}
 ```
 
 ```text
-GET /api/orders?status=DONE -> 400 {"error":"Invalid status filter"}
-GET /api/orders?washDate=2026-13-01 -> 400 {"error":"washDate is not a valid calendar date"}
-GET /api/orders?serviceType=IRON_ONLY -> 400 {"error":"Invalid serviceType filter"}
-GET /api/orders?status=RECEIVED&serviceType=DRY_CLEAN -> 200 (trả về 3 đơn: #2, #6, #11)
-POST /api/orders/3/ready -> 200 {"order":{"id":3,...,"washDate":"2026-12-21","status":"READY","pickupDeadline":"2026-12-24",...}}
-POST /api/orders/2/ready -> 409 {"error":"Order cannot be marked ready before its wash date"}
-POST /api/orders/3/ready -> 409 {"error":"Only RECEIVED orders can be marked ready"}
-POST /api/orders/999/ready -> 404 {"error":"Order not found"}
+GET /api/reports/customers?from=2026-12-10&to=2026-12-21 -> 200 (4 dòng: KH 1: 1 đơn, 0 trễ, 150000; KH 2: 1 đơn, 1 trễ, 81000; KH 5: 2 đơn, 0 trễ, 270000; KH 6: 1 đơn, 1 trễ, 213000)
+GET /api/reports/customers?from=2026-12-10 -> 400 {"error":"to must be a valid YYYY-MM-DD date"}
+GET /api/reports/customers?from=2026-12-22&to=2026-12-10 -> 400 {"error":"from date cannot be after to date"}
+GET /api/reports/customers?from=2026-13-01&to=2026-12-21 -> 400 {"error":"from is not a valid calendar date"}
+POST /api/orders/12/pickup (CARD) -> 200 (đúng hạn: storageFee=0, pointsEarned=14, customer.points=74, status="PICKED_UP")
+POST /api/orders/13/pickup (CASH) -> 200 (trễ 2 ngày: storageFee=15000, pointsEarned=0)
+POST /api/orders/14/pickup (CASH) -> 200 (trễ 4 ngày: storageFee=33000, pointsEarned=0)
+POST /api/orders/15/pickup (CARD) -> 200 (trễ 7 ngày, washFee=40000: storageFee=40000 chạm trần, pointsEarned=0)
+POST /api/orders/12/ready -> 409 {"error":"Only RECEIVED orders can be marked ready"}
+POST /api/orders/12/reschedule -> 409 {"error":"Only RECEIVED orders can be rescheduled"}
+POST /api/orders/1/pickup -> 409 {"error":"Only READY orders can be picked up"}
+POST /api/orders/3/pickup (BANK) -> 400 {"error":"paymentMethod must be CASH or CARD"}
+POST /api/orders/3/pickup (partialLoss=true, lostWeightKg=2) -> 200 (washFee=80000, compensationFee=40000, storageFee=0, pointsEarned=0, status="PICKED_UP")
+POST /api/orders/999/pickup -> 404 {"error":"Order not found"}
 ```
 
 ---

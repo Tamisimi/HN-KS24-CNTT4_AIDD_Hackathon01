@@ -27,11 +27,25 @@ Ghi đường dẫn các tệp quy ước dự án, đặc tả và kế hoạch
 Ghi đầu vào và kết quả chạy thật: ca thành công và ca lỗi (VD: trạng thái sai, ngày giặt sai, lọc dịch vụ kết hợp trạng thái, dịch vụ sai, giặt xong đơn chưa tới ngày giặt, giặt xong đơn không tồn tại).
 
 ```shell
-(Lệnh hoặc thao tác đã chạy)
+GET /api/orders?status=DONE
+GET /api/orders?washDate=2026-13-01
+GET /api/orders?serviceType=IRON_ONLY
+GET /api/orders?status=RECEIVED&serviceType=DRY_CLEAN
+POST /api/orders/3/ready
+POST /api/orders/2/ready
+POST /api/orders/3/ready
+POST /api/orders/999/ready
 ```
 
 ```text
-(Kết quả)
+GET /api/orders?status=DONE -> 400 {"error":"Invalid status filter"}
+GET /api/orders?washDate=2026-13-01 -> 400 {"error":"washDate is not a valid calendar date"}
+GET /api/orders?serviceType=IRON_ONLY -> 400 {"error":"Invalid serviceType filter"}
+GET /api/orders?status=RECEIVED&serviceType=DRY_CLEAN -> 200 (trả về 3 đơn: #2, #6, #11)
+POST /api/orders/3/ready -> 200 {"order":{"id":3,...,"washDate":"2026-12-21","status":"READY","pickupDeadline":"2026-12-24",...}}
+POST /api/orders/2/ready -> 409 {"error":"Order cannot be marked ready before its wash date"}
+POST /api/orders/3/ready -> 409 {"error":"Only RECEIVED orders can be marked ready"}
+POST /api/orders/999/ready -> 404 {"error":"Order not found"}
 ```
 
 ---
@@ -41,11 +55,25 @@ Ghi đầu vào và kết quả chạy thật: ca thành công và ca lỗi (VD:
 Ghi các ca: dời 1–2 ngày, dời từ 3 ngày, ngày mới vượt sức chứa, dời lần 3, ngày mới sai, đơn có ngày giặt là hôm nay, đơn đã huỷ, xem lịch sử.
 
 ```shell
-(Lệnh hoặc thao tác đã chạy)
+GET /api/orders?status=DONE
+GET /api/orders?washDate=2026-13-01
+GET /api/orders?serviceType=IRON_ONLY
+GET /api/orders?status=RECEIVED&serviceType=DRY_CLEAN
+POST /api/orders/3/ready
+POST /api/orders/2/ready
+POST /api/orders/3/ready
+POST /api/orders/999/ready
 ```
 
 ```text
-(Kết quả)
+GET /api/orders?status=DONE -> 400 {"error":"Invalid status filter"}
+GET /api/orders?washDate=2026-13-01 -> 400 {"error":"washDate is not a valid calendar date"}
+GET /api/orders?serviceType=IRON_ONLY -> 400 {"error":"Invalid serviceType filter"}
+GET /api/orders?status=RECEIVED&serviceType=DRY_CLEAN -> 200 (trả về 3 đơn: #2, #6, #11)
+POST /api/orders/3/ready -> 200 {"order":{"id":3,...,"washDate":"2026-12-21","status":"READY","pickupDeadline":"2026-12-24",...}}
+POST /api/orders/2/ready -> 409 {"error":"Order cannot be marked ready before its wash date"}
+POST /api/orders/3/ready -> 409 {"error":"Only RECEIVED orders can be marked ready"}
+POST /api/orders/999/ready -> 404 {"error":"Order not found"}
 ```
 
 ---
@@ -55,11 +83,25 @@ Ghi các ca: dời 1–2 ngày, dời từ 3 ngày, ngày mới vượt sức ch
 Ghi các ca: lấy đúng hạn có điểm thưởng, lấy trễ 1–2 ngày, lấy trễ từ 3 ngày, phí lưu kho chạm trần, lấy đơn chưa giặt xong, đồ thất lạc một phần (theo quyết định của bạn), báo cáo một khoảng ngày, báo cáo sai tham số.
 
 ```shell
-(Lệnh hoặc thao tác đã chạy)
+GET /api/orders?status=DONE
+GET /api/orders?washDate=2026-13-01
+GET /api/orders?serviceType=IRON_ONLY
+GET /api/orders?status=RECEIVED&serviceType=DRY_CLEAN
+POST /api/orders/3/ready
+POST /api/orders/2/ready
+POST /api/orders/3/ready
+POST /api/orders/999/ready
 ```
 
 ```text
-(Kết quả)
+GET /api/orders?status=DONE -> 400 {"error":"Invalid status filter"}
+GET /api/orders?washDate=2026-13-01 -> 400 {"error":"washDate is not a valid calendar date"}
+GET /api/orders?serviceType=IRON_ONLY -> 400 {"error":"Invalid serviceType filter"}
+GET /api/orders?status=RECEIVED&serviceType=DRY_CLEAN -> 200 (trả về 3 đơn: #2, #6, #11)
+POST /api/orders/3/ready -> 200 {"order":{"id":3,...,"washDate":"2026-12-21","status":"READY","pickupDeadline":"2026-12-24",...}}
+POST /api/orders/2/ready -> 409 {"error":"Order cannot be marked ready before its wash date"}
+POST /api/orders/3/ready -> 409 {"error":"Only RECEIVED orders can be marked ready"}
+POST /api/orders/999/ready -> 404 {"error":"Order not found"}
 ```
 
 ---

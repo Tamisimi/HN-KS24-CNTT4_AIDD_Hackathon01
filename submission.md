@@ -138,5 +138,44 @@ POST /api/orders/999/pickup -> 404 {"error":"Order not found"}
 Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `git status` và `npm run build` (trong `frontend/`). Ghi 1–2 câu nhận xét: có tệp nào bị sửa ngoài phạm vi không.
 
 ```text
-(Dán kết quả tại đây)
+=== git log --oneline ===
+822d485 feat(4.3): add order pickup, partial loss rule, loyalty points, and customer report
+0cca4df feat(4.2): add order reschedule, fee calculation, and reschedule history
+e9bc397 feat(4.1): fix filter validation, add serviceType filter and mark ready
+b5d59a0 docs: add project conventions, spec, plan, and sample-agent.diff review
+d952b38 chore: initial starter-kit (exam 12)
+
+=== git diff --stat d952b38 HEAD ===
+ docs/conventions.md                                |  28 +++
+ docs/plan.md                                       |  38 ++++
+ docs/spec.md                                       | 142 ++++++++++++
+ laundrygo-orders/backend/build.gradle              |   5 +-
+ .../com/laundrygo/controller/OrderController.java  |  30 ++-
+ .../com/laundrygo/controller/ReportController.java |  27 +++
+ .../java/com/laundrygo/dto/CustomerReportRow.java  |  23 ++
+ .../java/com/laundrygo/dto/PickupOrderRequest.java |  16 ++
+ .../com/laundrygo/dto/RescheduleOrderRequest.java  |  13 ++
+ .../java/com/laundrygo/model/LaundryOrder.java     |  25 +++
+ .../java/com/laundrygo/model/PaymentMethod.java    |   6 +
+ .../java/com/laundrygo/model/RescheduleLog.java    |  51 +++++
+ .../repository/RescheduleLogRepository.java        |   9 +
+ .../java/com/laundrygo/service/OrderService.java   | 228 ++++++++++++++++++-
+ laundrygo-orders/frontend/src/App.jsx              | 245 ++++++++++++++++++++-
+ laundrygo-orders/frontend/src/api/ordersApi.js     |  26 ++-
+ submission.md                                      |  88 ++++++--
+ 17 files changed, 969 insertions(+), 31 deletions(-)
+
+=== git status ===
+On branch main
+nothing to commit, working tree clean
+
+=== npm run build ===
+vite v5.4.21 building for production...
+✓ 32 modules transformed.
+dist/index.html                   0.42 kB │ gzip:  0.29 kB
+dist/assets/index-D5ARogeF.css    0.97 kB │ gzip:  0.47 kB
+dist/assets/index-NutpeByh.js   152.95 kB │ gzip: 48.93 kB
+✓ built in 345ms
+
+Nhận xét phạm vi sửa: Không có tệp nào bị sửa ngoài phạm vi. Tệp `sample-agent.diff`, `init.sql`, `.env` được giữ nguyên; các tệp `.env`, `backend/build/`, `backend/.gradle/`, `frontend/node_modules/`, `frontend/dist/` không nằm trong Git.
 ```
